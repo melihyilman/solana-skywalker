@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Solana Skywalker - Professional Chart</title>
+    <script src="https://unpkg.com/lightweight-charts/dist/lightweight-charts.standalone.production.js"></script>
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #131722;
+            color: #d1d4dc;
+            overflow: hidden;
+        }
+
+        .container {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+
+        .header {
+            background: #1e222d;
+            padding: 10px 20px;
+            border-bottom: 1px solid #2a2e39;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+        }
+
+        .symbol {
+            font-size: 20px;
+            font-weight: bold;
+            color: #fff;
+        }
+
+        .price-info {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .current-price {
+            font-size: 24px;
+            font-weight: bold;
+            color: #fff;
+        }
+
+        .price-change {
+            font-size: 14px;
+        }
+
+        .price-change.positive {
+            color: #26a69a;
+        }
+
+        .price-change.negative {
+            color: #ef5350;
+        }
+
+        .toolbar {
+            background: #1e222d;
+            padding: 10px 20px;
+            border-bottom: 1px solid #2a2e39;
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        .timeframe-buttons {
+            display: flex;
+            gap: 5px;
+        }
+
+        .btn {
+            padding: 6px 12px;
+            background: #2a2e39;
+            color: #d1d4dc;
+            border: none;
+            border-radius: 3px;
+            cursor: pointer;
+            font-size: 13px;
+            transition: all 0.2s;
+        }
+
+        .btn:hover {
+            background: #363a45;
+        }
+
+        .btn.active {
+            background: #2962ff;
+            color: #fff;
+        }
+
+        .chart-container {
+            flex: 1;
+            position: relative;
+        }
+
+        #chart {
+            width: 100%;
+            height: 100%;
+        }
+
+        .info-panel {
+            background: #1e222d;
+            padding: 15px 20px;
+            border-top: 1px solid #2a2e39;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .indicators {
+            display: flex;
+            gap: 30px;
+        }
+
+        .indicator-item {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .indicator-label {
+            font-size: 11px;
+            color: #787b86;
+            text-transform: uppercase;
+            margin-bottom: 3px;
+        }
+
+        .indicator-value {
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        .signal-badge {
+            padding: 8px 16px;
+            border-radius: 4px;
+            font-weight: bold;
+            font-size: 14px;
+            text-transform: uppercase;
+        }
+
+        .signal-badge.buy {
+            background: rgba(38, 166, 154, 0.2);
+            color: #26a69a;
+            border: 1px solid #26a69a;
+        }
+
+        .signal-badge.sell {
+            background: rgba(239, 83, 80, 0.2);
+            color: #ef5350;
+            border: 1px solid #ef5350;
+        }
+
+        .signal-badge.hold {
+            background: rgba(255, 193, 7, 0.2);
+            color: #ffc107;
+            border: 1px solid #ffc107;
+        }
+
+        .connection-status {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 12px;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #26a69a;
+        }
+
+        .status-dot.disconnected {
+            background: #ef5350;
+        }
+
+        .volume-bar {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            height: 80px;
+            pointer-events: none;
+        }
+
+        .loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 18px;
+            color: #787b86;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div class="header-left">
+                <span class="symbol">SOL / USDT</span>
+                <div class="price-info">
+                    <span class="current-price" id="currentPrice">-</span>
+                    <span class="price-change" id="priceChange">-</span>
+                </div>
+            </div>
+            <div class="connection-status">
+                <span class="status-dot" id="statusDot"></span>
+                <span id="statusText">Bağlanıyor...</span>
+            </div>
+        </div>
+
+        <div class="toolbar">
+            <div class="timeframe-buttons">
+                <button class="btn active" data-interval="1m">1m</button>
+                <button class="btn" data-interval="5m">5m</button>
+                <button class="btn" data-interval="15m">15m</button>
+                <button class="btn" data-interval="30m">30m</button>
+                <button class="btn" data-interval="1h">1h</button>
+                <button class="btn" data-interval="4h">4h</button>
+                <button class="btn" data-interval="1d">1D</button>
+            </div>
+            <button class="btn" id="toggleVolume">Volume</button>
+            <button class="btn" id="toggleMA">MA</button>
+        </div>
+
+        <div class="chart-container">
+            <div id="chart"></div>
+            <div class="loading" id="loading">Yükleniyor...</div>
+        </div>
+
+        <div class="info-panel">
+            <div class="indicators">
+                <div class="indicator-item">
+                    <span class="indicator-label">RSI(14)</span>
+                    <span class="indicator-value" id="rsiValue">-</span>
+                </div>
+                <div class="indicator-item">
+                    <span class="indicator-label">MACD</span>
+                    <span class="indicator-value" id="macdValue">-</span>
+                </div>
+                <div class="indicator-item">
+                    <span class="indicator-label">Volume</span>
+                    <span class="indicator-value" id="volumeValue">-</span>
+                </div>
+                <div class="indicator-item">
+                    <span class="indicator-label">High 24h</span>
+                    <span class="indicator-value" id="high24h">-</span>
+                </div>
+                <div class="indicator-item">
+                    <span class="indicator-label">Low 24h</span>
+                    <span class="indicator-value" id="low24h">-</span>
+                </div>
+            </div>
+            <div class="signal-badge hold" id="signalBadge">BEKLE</div>
+        </div>
+    </div>
+
+    <script>
+        const socket = io();
+        let chart, candlestickSeries, volumeSeries, ma50Series, ma200Series;
+        let currentInterval = '1m';
+        let candleData = {};
+        let showVolume = true;
+        let showMA = true;
+
+        function initChart() {
+            const chartElement = document.getElementById('chart');
+            chart = LightweightCharts.createChart(chartElement, {
+                width: chartElement.clientWidth,
+                height: chartElement.clientHeight,
+                layout: {
+                    background: { color: '#131722' },
+                    textColor: '#d1d4dc',
+                },
+                grid: {
+                    vertLines: { color: '#2a2e39' },
+                    horzLines: { color: '#2a2e39' },
+                },
+                crosshair: {
+                    mode: LightweightCharts.CrosshairMode.Normal,
+                },
+                priceScale: {
+                    borderColor: '#2a2e39',
+                },
+                timeScale: {
+                    borderColor: '#2a2e39',
+                    timeVisible: true,
+                    secondsVisible: false,
+                },
+            });
+
+            candlestickSeries = chart.addAreaSeries({
+                topColor: 'rgba(38, 166, 154, 0.56)',
+                bottomColor: 'rgba(38, 166, 154, 0.04)',
+                lineColor: 'rgba(38, 166, 154, 1)',
+                lineWidth: 2,
+            });
+
+            volumeSeries = chart.addHistogramSeries({
+                color: '#26a69a',
+                priceFormat: {
+                    type: 'volume',
+                },
+                priceScaleId: '',
+                scaleMargins: {
+                    top: 0.8,
+                    bottom: 0,
+                },
+            });
+
+            ma50Series = chart.addLineSeries({
+                color: '#2962ff',
+                lineWidth: 2,
+                title: 'MA50',
+            });
+
+            ma200Series = chart.addLineSeries({
+                color: '#f6a821',
+                lineWidth: 2,
+                title: 'MA200',
+            });
+
+            document.getElementById('loading').style.display = 'none';
+        }
+
+        function updateChart(data) {
+            if (!data || data.length === 0 || !candlestickSeries) {
+                //console.log('No data or series not initialized');
+                return;
+            }
+
+            //console.log('Updating chart with', data.length, 'candles');
+
+            const candlesticks = data.map(candle => ({
+                time: Math.floor(candle.time / 1000),
+                value: candle.close,
+            }));
+
+            const volumes = data.map(candle => ({
+                time: Math.floor(candle.time / 1000),
+                value: candle.volume,
+                color: candle.close >= candle.open ? 'rgba(38, 166, 154, 0.5)' : 'rgba(239, 83, 80, 0.5)'
+            }));
+
+            try {
+                candlestickSeries.setData(candlesticks);
+                
+                if (showVolume && volumeSeries) {
+                    volumeSeries.setData(volumes);
+                }
+
+                if (showMA && data.length >= 50) {
+                    const ma50 = calculateMA(data, 50);
+                    if (ma50.length > 0) {
+                        ma50Series.setData(ma50);
+                    }
+                }
+
+                if (showMA && data.length >= 200) {
+                    const ma200 = calculateMA(data, 200);
+                    if (ma200.length > 0) {
+                        ma200Series.setData(ma200);
+                    }
+                }
+
+                chart.timeScale().fitContent();
+            } catch (error) {
+                console.error('Error updating chart:', error);
+            }
+        }
+
+        function calculateMA(data, period) {
+            const ma = [];
+            for (let i = period - 1; i < data.length; i++) {
+                const sum = data.slice(i - period + 1, i + 1)
+                    .reduce((acc, candle) => acc + candle.close, 0);
+                ma.push({
+                    time: Math.floor(data[i].time / 1000),
+                    value: sum / period
+                });
+            }
+            return ma;
+        }
+
+        async function loadHistoricalData(interval) {
+            try {
+                //console.log(`Loading data for ${interval}...`);
+                const response = await fetch(`/api/candles/${interval}?limit=300`);
+                const data = await response.json();
+                //console.log(`Received ${data.length} candles for ${interval}`);
+                candleData[interval] = data;
+                if (interval === currentInterval) {
+                    updateChart(data);
+                }
+            } catch (error) {
+                console.error('Error loading historical data:', error);
+            }
+        }
+
+        function formatNumber(num) {
+            if (num >= 1e9) return (num / 1e9).toFixed(2) + 'B';
+            if (num >= 1e6) return (num / 1e6).toFixed(2) + 'M';
+            if (num >= 1e3) return (num / 1e3).toFixed(2) + 'K';
+            return num.toFixed(2);
+        }
+
+        socket.on('connect', () => {
+            document.getElementById('statusDot').classList.remove('disconnected');
+            document.getElementById('statusText').textContent = 'Bağlı';
+        });
+
+        socket.on('disconnect', () => {
+            document.getElementById('statusDot').classList.add('disconnected');
+            document.getElementById('statusText').textContent = 'Bağlantı Koptu';
+        });
+
+        socket.on('market_data', (data) => {
+            document.getElementById('currentPrice').textContent = `$${data.price.toFixed(2)}`;
+            
+            const changeElement = document.getElementById('priceChange');
+            const changePercent = (data.change24h / data.price * 100).toFixed(2);
+            changeElement.textContent = `${data.change24h >= 0 ? '+' : ''}${data.change24h.toFixed(2)} (${changePercent}%)`;
+            changeElement.className = `price-change ${data.change24h >= 0 ? 'positive' : 'negative'}`;
+            
+            document.getElementById('high24h').textContent = `$${data.high24h.toFixed(2)}`;
+            document.getElementById('low24h').textContent = `$${data.low24h.toFixed(2)}`;
+            document.getElementById('volumeValue').textContent = formatNumber(data.volume24h);
+        });
+
+        socket.on('candlestick_update', ({ interval, data }) => {
+            if (!candleData[interval]) {
+                candleData[interval] = [];
+            }
+
+            const lastCandle = candleData[interval][candleData[interval].length - 1];
+            if (lastCandle && lastCandle.time === data.time) {
+                candleData[interval][candleData[interval].length - 1] = data;
+            } else {
+                candleData[interval].push(data);
+                if (candleData[interval].length > 300) {
+                    candleData[interval].shift();
+                }
+            }
+
+            if (interval === currentInterval && candlestickSeries) {
+                const candle = {
+                    time: Math.floor(data.time / 1000),
+                    value: data.close,
+                };
+
+                candlestickSeries.update(candle);
+
+                if (showVolume && volumeSeries) {
+                    volumeSeries.update({
+                        time: Math.floor(data.time / 1000),
+                        value: data.volume,
+                        color: data.close >= data.open ? '#26a69a' : '#ef5350'
+                    });
+                }
+            }
+        });
+
+        socket.on('trading_signal', (signal) => {
+            const badge = document.getElementById('signalBadge');
+            badge.textContent = signal.type === 'BUY' ? 'AL' : signal.type === 'SELL' ? 'SAT' : 'BEKLE';
+            badge.className = `signal-badge ${signal.type.toLowerCase()}`;
+
+            if (signal.indicators.rsi) {
+                document.getElementById('rsiValue').textContent = signal.indicators.rsi.toFixed(2);
+            }
+            if (signal.indicators.macd) {
+                document.getElementById('macdValue').textContent = signal.indicators.macd.histogram.toFixed(4);
+            }
+        });
+
+        document.querySelectorAll('.timeframe-buttons button').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                document.querySelectorAll('.timeframe-buttons button').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                currentInterval = btn.dataset.interval;
+                
+                if (!candleData[currentInterval]) {
+                    await loadHistoricalData(currentInterval);
+                } else {
+                    updateChart(candleData[currentInterval]);
+                }
+            });
+        });
+
+        document.getElementById('toggleVolume').addEventListener('click', () => {
+            showVolume = !showVolume;
+            if (showVolume) {
+                volumeSeries.applyOptions({ visible: true });
+            } else {
+                volumeSeries.applyOptions({ visible: false });
+            }
+        });
+
+        document.getElementById('toggleMA').addEventListener('click', () => {
+            showMA = !showMA;
+            ma50Series.applyOptions({ visible: showMA });
+            ma200Series.applyOptions({ visible: showMA });
+        });
+
+        window.addEventListener('resize', () => {
+            if (chart) {
+                chart.applyOptions({
+                    width: document.getElementById('chart').clientWidth,
+                    height: document.getElementById('chart').clientHeight,
+                });
+            }
+        });
+
+        // Initialize
+        setTimeout(() => {
+            initChart();
+            setTimeout(() => {
+                loadHistoricalData('1m');
+            }, 1000);
+        }, 100);
+    </script>
+</body>
+</html>

@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SOL Candlestick Chart</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+    <script src="https://unpkg.com/chartjs-chart-financial/dist/chartjs-chart-financial.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom"></script>
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            background: #131722;
+            color: white;
+            font-family: Arial, sans-serif;
+        }
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            padding: 15px;
+            background: #1e222d;
+            border-radius: 8px;
+        }
+        .price-info {
+            display: flex;
+            gap: 20px;
+            align-items: center;
+        }
+        .current-price {
+            font-size: 24px;
+            font-weight: bold;
+            color: #26a69a;
+        }
+        .price-change {
+            font-size: 16px;
+        }
+        .positive { color: #26a69a; }
+        .negative { color: #ef5350; }
+        .chart-container {
+            position: relative;
+            height: 900px;
+            background: #1e222d;
+            border-radius: 8px;
+            padding: 20px;
+        }
+        .controls {
+            margin-bottom: 15px;
+            display: flex;
+            gap: 10px;
+        }
+        .btn {
+            padding: 8px 16px;
+            background: #2a2e39;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        .btn:hover { background: #363a45; }
+        .btn.active { background: #2962ff; }
+        .status {
+            margin-bottom: 10px;
+            padding: 10px;
+            background: #2a2e39;
+            border-radius: 4px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .status.connected { border-left: 4px solid #26a69a; }
+        .status.disconnected { border-left: 4px solid #ef5350; }
+        
+        .live-indicator {
+            background: #26a69a;
+            color: white;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-size: 11px;
+            animation: pulse 2s infinite;
+        }
+        
+        @keyframes pulse {
+            0% { opacity: 1; }
+            50% { opacity: 0.5; }
+            100% { opacity: 1; }
+        }
+        
+        .last-update {
+            font-size: 12px;
+            color: #888;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div class="price-info">
+            <h1>SOL/USDT</h1>
+            <div class="current-price" id="currentPrice">-</div>
+            <div class="price-change" id="priceChange">-</div>
+        </div>
+        <div class="status connected" id="status">
+            <span>Bağlanıyor...</span>
+            <span class="live-indicator">LIVE</span>
+            <span class="last-update" id="lastUpdate">-</span>
+        </div>
+    </div>
+
+    <div class="chart-container">
+        <div class="controls">
+            <button class="btn active" data-interval="1m">1m</button>
+            <button class="btn" data-interval="3m">3m</button>
+            <button class="btn" data-interval="5m">5m</button>
+            <button class="btn" data-interval="15m">15m</button>
+            <button class="btn" data-interval="1h">1h</button>
+            <button class="btn" id="refreshBtn">Yenile</button>
+            <button class="btn" id="resetZoom">Reset Zoom</button>
+            <div style="margin-left: 20px; display: flex; align-items: center; gap: 10px;">
+                <button class="btn" id="goBack" title="Geçmişe git (←)">◀◀</button>
+                <button class="btn" id="goForward" title="İleriye git (→)">▶▶</button>
+                <span style="color: #888; font-size: 12px;">
+                    ⌨️ ← → : Tarih | Tekerlek: Zoom
+                </span>
+            </div>
+        </div>
+        <canvas id="chart"></canvas>
+    </div>
+
+    <script>
+        const socket = io();
+        let chart;
+        let currentInterval = '1m';
+        let candleData = {};
+        let currentOffset = 0; // 0 = en güncel, pozitif = geçmiş
+        let maxCandles = 100; // Grafikte gösterilecek mum sayısı
+
+        function initChart() {
+            const ctx = document.getElementById('chart').getContext('2d');
+            
+            chart = new Chart(ctx, {
+                type: 'candlestick',
+                data: {
+                    datasets: [{
+                        label: 'SOL/USDT',
+                        data: [],
+                        color: {
+                            up: '#26a69a',
+                            down: '#ef5350',
+                            unchanged: '#999'
+                        },
+                        borderColor: {
+                            up: '#26a69a',
+                            down: '#ef5350',
+                            unchanged: '#999'
+                        }
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: {
+                            type: 'time',
+                            time: {
+                                unit: 'minute',
+                                displayFormats: {
+                                    minute: 'HH:mm'
+                                }
+                            },
+                            grid: { color: '#2a2e39' },
+                            ticks: { color: '#d1d4dc' }
+                        },
+                        y: {
+                            grid: { color: '#2a2e39' },
+                            ticks: { color: '#d1d4dc' },
+                            position: 'right'
+                        }
+                    },
+                    plugins: {
+                        legend: { display: false },
+                        zoom: {
+                            pan: {
+                                enabled: true,
+                                mode: 'x',
+                                modifierKey: null
+                            },
+                            zoom: {
+                                wheel: {
+                                    enabled: true,
+                                },
+                                pinch: {
+                                    enabled: true
+                                },
+                                mode: 'x',
+                            }
+                        }
+                    },
+                    interaction: {
+                        intersect: false,
+                        mode: 'index'
+                    }
+                }
+            });
+
+            //console.log('Chart initialized');
+        }
+
+        function updateChart(data, offset = 0) {
+            if (!chart || !data || data.length === 0) return;
+
+            // Offset'e göre slice al
+            let startIndex = Math.max(0, data.length - maxCandles - offset);
+            let endIndex = data.length - offset;
+            
+            const slicedData = data.slice(startIndex, endIndex);
+            //console.log(`Updating chart: showing ${slicedData.length} candles (offset: ${offset})`);
+
+            const chartData = slicedData.map(candle => ({
+                x: candle.time,
+                o: candle.open,
+                h: candle.high,
+                l: candle.low,
+                c: candle.close
+            }));
+
+            chart.data.datasets[0].data = chartData;
+            chart.update('none');
+            
+            // Update navigation buttons
+            updateNavigationButtons(data.length, offset);
+        }
+
+        function updateNavigationButtons(totalCandles, offset) {
+            const backBtn = document.getElementById('goBack');
+            const forwardBtn = document.getElementById('goForward');
+            
+            // Geçmişe gidebilir mi?
+            backBtn.disabled = (offset + maxCandles >= totalCandles);
+            
+            // İleriye gidebilir mi?
+            forwardBtn.disabled = (offset <= 0);
+            
+            // Button styling
+            backBtn.style.opacity = backBtn.disabled ? '0.5' : '1';
+            forwardBtn.style.opacity = forwardBtn.disabled ? '0.5' : '1';
+        }
+
+        async function loadData(interval, loadMore = false) {
+            try {
+                document.getElementById('status').querySelector('span').textContent = `Veri yükleniyor... (${interval})`;
+                
+                let limit = loadMore ? 500 : 200; // Daha fazla historical veri
+                const response = await fetch(`/api/candles/${interval}?limit=${limit}`);
+                const data = await response.json();
+                
+                //console.log(`Loaded ${data.length} candles for ${interval}`);
+                candleData[interval] = data;
+                
+                if (interval === currentInterval) {
+                    updateChart(data, currentOffset);
+                }
+                
+                document.getElementById('status').querySelector('span').textContent = `Bağlı - ${data.length} mum`;
+            } catch (error) {
+                console.error('Error loading data:', error);
+                document.getElementById('status').querySelector('span').textContent = 'Hata: ' + error.message;
+            }
+        }
+
+        // Socket events
+        socket.on('connect', () => {
+            //console.log('Connected to server');
+            document.getElementById('status').className = 'status connected';
+            document.getElementById('status').querySelector('span').textContent = 'WebSocket Bağlı';
+            updateLastUpdateTime();
+        });
+
+        socket.on('disconnect', () => {
+            //console.log('Disconnected from server');
+            document.getElementById('status').className = 'status disconnected';
+            document.getElementById('status').querySelector('span').textContent = 'Bağlantı Koptu';
+        });
+        
+        function updateLastUpdateTime() {
+            const now = new Date();
+            const timeStr = now.toLocaleTimeString('tr-TR');
+            document.getElementById('lastUpdate').textContent = `Son: ${timeStr}`;
+        }
+
+        socket.on('market_data', (data) => {
+            document.getElementById('currentPrice').textContent = `$${data.price.toFixed(2)}`;
+            
+            const changeElement = document.getElementById('priceChange');
+            const changePercent = (data.change24h / data.price * 100).toFixed(2);
+            changeElement.textContent = `${data.change24h >= 0 ? '+' : ''}${data.change24h.toFixed(2)} (${changePercent}%)`;
+            changeElement.className = `price-change ${data.change24h >= 0 ? 'positive' : 'negative'}`;
+        });
+
+        socket.on('candlestick_update', ({ interval, data }) => {
+            if (!candleData[interval]) {
+                candleData[interval] = [];
+            }
+
+            const lastCandle = candleData[interval][candleData[interval].length - 1];
+            if (lastCandle && lastCandle.time === data.time) {
+                candleData[interval][candleData[interval].length - 1] = data;
+            } else {
+                candleData[interval].push(data);
+                if (candleData[interval].length > 200) {
+                    candleData[interval].shift();
+                }
+            }
+
+            if (interval === currentInterval) {
+                // Sadece en güncel görünümdeyken real-time update
+                if (currentOffset === 0) {
+                    updateChart(candleData[interval], currentOffset);
+                }
+            }
+            
+            updateLastUpdateTime();
+        });
+
+        // Controls
+        document.querySelectorAll('.btn[data-interval]').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                document.querySelectorAll('.btn[data-interval]').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                currentInterval = btn.dataset.interval;
+                currentOffset = 0; // Reset offset when changing interval
+                
+                if (!candleData[currentInterval]) {
+                    await loadData(currentInterval, true); // Load more historical data
+                } else {
+                    updateChart(candleData[currentInterval], currentOffset);
+                }
+            });
+        });
+
+        document.getElementById('refreshBtn').addEventListener('click', () => {
+            currentOffset = 0; // Reset to latest
+            loadData(currentInterval);
+        });
+
+        document.getElementById('resetZoom').addEventListener('click', () => {
+            if (chart) {
+                chart.resetZoom();
+            }
+        });
+
+        // Navigation buttons
+        document.getElementById('goBack').addEventListener('click', () => {
+            const data = candleData[currentInterval];
+            if (data && currentOffset + maxCandles < data.length) {
+                currentOffset += 50; // 50 mum geriye git
+                updateChart(data, currentOffset);
+            }
+        });
+
+        document.getElementById('goForward').addEventListener('click', () => {
+            const data = candleData[currentInterval];
+            if (data && currentOffset > 0) {
+                currentOffset = Math.max(0, currentOffset - 50); // 50 mum ileriye git
+                updateChart(data, currentOffset);
+            }
+        });
+
+        // Keyboard navigation
+        document.addEventListener('keydown', (event) => {
+            const data = candleData[currentInterval];
+            if (!data) return;
+
+            switch(event.key) {
+                case 'ArrowLeft':
+                    event.preventDefault();
+                    if (currentOffset + maxCandles < data.length) {
+                        currentOffset += 10; // 10 mum geriye
+                        updateChart(data, currentOffset);
+                    }
+                    break;
+                    
+                case 'ArrowRight':
+                    event.preventDefault();
+                    if (currentOffset > 0) {
+                        currentOffset = Math.max(0, currentOffset - 10); // 10 mum ileriye
+                        updateChart(data, currentOffset);
+                    }
+                    break;
+                    
+                case 'Home':
+                    event.preventDefault();
+                    currentOffset = Math.max(0, data.length - maxCandles); // En eskiye git
+                    updateChart(data, currentOffset);
+                    break;
+                    
+                case 'End':
+                    event.preventDefault();
+                    currentOffset = 0; // En yeniye git
+                    updateChart(data, currentOffset);
+                    break;
+            }
+        });
+
+        // Auto refresh every 2 seconds
+        let autoRefreshInterval;
+        
+        function startAutoRefresh() {
+            autoRefreshInterval = setInterval(() => {
+                if (candleData[currentInterval] && chart) {
+                    updateChart(candleData[currentInterval]);
+                }
+            }, 2000); // 2 saniyede bir güncelle
+        }
+        
+        function stopAutoRefresh() {
+            if (autoRefreshInterval) {
+                clearInterval(autoRefreshInterval);
+            }
+        }
+
+        // Initialize
+        initChart();
+        loadData('1m', true); // Load more historical data initially
+        startAutoRefresh();
+        
+        // Stop auto refresh when page is hidden
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) {
+                stopAutoRefresh();
+            } else {
+                startAutoRefresh();
+            }
+        });
+    </script>
+</body>
+</html>

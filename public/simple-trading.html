@@ -1,0 +1,2239 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SOLANA - Güçlü Sinyaller</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.5.4/socket.io.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@2.0.0/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-chart-financial@0.2.1/dist/chartjs-chart-financial.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        }
+
+        body {
+            background: linear-gradient(135deg, #0f0f23 0%, #1a1a3e 100%);
+            color: #fff;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        .header h1 {
+            font-size: 2.5em;
+            background: linear-gradient(90deg, #9945FF, #14F195);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 10px;
+        }
+
+        .status-bar {
+            display: flex;
+            justify-content: center;
+            gap: 20px;
+            margin: 20px 0;
+            font-size: 0.9em;
+        }
+
+        .status-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .status-indicator {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: #ff4444;
+            animation: pulse 2s infinite;
+        }
+
+        .status-indicator.connected {
+            background: #14F195;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .main-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+
+        .btc-section {
+            grid-column: 1 / -1;
+            background: linear-gradient(135deg, rgba(247, 147, 26, 0.1), rgba(255, 193, 7, 0.1));
+            border: 2px solid #F7931A;
+            border-radius: 15px;
+            padding: 25px;
+            margin-bottom: 20px;
+        }
+
+        .btc-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .btc-title {
+            font-size: 1.8em;
+            font-weight: bold;
+            color: #F7931A;
+        }
+
+        .btc-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+
+        .btc-card {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(247, 147, 26, 0.3);
+            border-radius: 12px;
+            padding: 20px;
+        }
+
+        .btc-signals {
+            grid-column: 1 / -1;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 15px;
+        }
+
+        .btc-signal-card {
+            background: rgba(255, 255, 255, 0.05);
+            border: 2px solid;
+            border-radius: 12px;
+            padding: 15px;
+            text-align: center;
+            transition: all 0.3s ease;
+        }
+
+        .btc-signal-card.btc-momentum {
+            border-color: #F7931A;
+            background: rgba(247, 147, 26, 0.1);
+        }
+
+        .btc-signal-card.btc-volatility {
+            border-color: #FFD700;
+            background: rgba(255, 215, 0, 0.1);
+        }
+
+        .trading-simulator {
+            grid-column: 1 / -1;
+            background: linear-gradient(135deg, rgba(20, 241, 149, 0.1), rgba(153, 69, 255, 0.1));
+            border: 2px solid #14F195;
+            border-radius: 15px;
+            padding: 25px;
+            margin-bottom: 20px;
+        }
+
+        .simulator-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .simulator-stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+
+        .stat-card {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 12px;
+            padding: 15px;
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: 2em;
+            font-weight: bold;
+            margin: 10px 0;
+        }
+
+        .stat-value.positive {
+            color: #14F195;
+        }
+
+        .stat-value.negative {
+            color: #ff4444;
+        }
+
+        .performance-table {
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 8px;
+            overflow: hidden;
+            margin-bottom: 20px;
+        }
+
+        .performance-table table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .performance-table th,
+        .performance-table td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .performance-table th {
+            background: rgba(255, 255, 255, 0.1);
+            font-weight: bold;
+            color: #14F195;
+        }
+
+        .performance-table .algorithm-name {
+            font-weight: bold;
+        }
+
+        .performance-table .win-rate {
+            color: #14F195;
+        }
+
+        .performance-table .loss-rate {
+            color: #ff4444;
+        }
+
+        .performance-table .profit-factor {
+            font-weight: bold;
+        }
+
+        .performance-table .profit-factor.positive {
+            color: #14F195;
+        }
+
+        .performance-table .profit-factor.negative {
+            color: #ff4444;
+        }
+
+        .card {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            padding: 20px;
+            backdrop-filter: blur(10px);
+        }
+
+        .card h2 {
+            font-size: 1.3em;
+            margin-bottom: 15px;
+            color: #14F195;
+        }
+
+        .price-display {
+            font-size: 3em;
+            font-weight: bold;
+            text-align: center;
+            margin: 20px 0;
+        }
+
+        .price-change {
+            text-align: center;
+            font-size: 1.2em;
+            margin: 10px 0;
+        }
+
+        .price-change.positive {
+            color: #14F195;
+        }
+
+        .price-change.negative {
+            color: #ff4444;
+        }
+
+        /* STRONG SIGNALS SECTION */
+        .strong-signals {
+            grid-column: 1 / -1;
+            background: linear-gradient(135deg, rgba(20, 241, 149, 0.1), rgba(153, 69, 255, 0.1));
+            border: 2px solid #14F195;
+            border-radius: 15px;
+            padding: 25px;
+            margin-bottom: 20px;
+            box-shadow: 0 0 30px rgba(20, 241, 149, 0.2);
+        }
+
+        .strong-signals h2 {
+            text-align: center;
+            font-size: 2em;
+            margin-bottom: 20px;
+            background: linear-gradient(90deg, #14F195, #9945FF);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .signals-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+        }
+
+        .signal-card {
+            background: rgba(255, 255, 255, 0.05);
+            border: 2px solid;
+            border-radius: 12px;
+            padding: 20px;
+            text-align: center;
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .signal-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+        }
+
+        .signal-card.strong-buy {
+            border-color: #14F195;
+            background: rgba(20, 241, 149, 0.1);
+            animation: strongSignal 2s infinite;
+        }
+
+        .signal-card.strong-sell {
+            border-color: #ff4444;
+            background: rgba(255, 68, 68, 0.1);
+            animation: strongSignal 2s infinite;
+        }
+
+        .signal-card.macd-rsi {
+            border-color: #9945FF;
+            background: rgba(153, 69, 255, 0.1);
+        }
+
+        .signal-card.mean-reversion {
+            border-color: #FFD700;
+            background: rgba(255, 215, 0, 0.1);
+        }
+
+        .signal-card.momentum {
+            border-color: #FF6B35;
+            background: rgba(255, 107, 53, 0.1);
+        }
+
+        @keyframes strongSignal {
+            0%, 100% { box-shadow: 0 0 15px rgba(20, 241, 149, 0.5); }
+            50% { box-shadow: 0 0 25px rgba(20, 241, 149, 0.8); }
+        }
+
+        .signal-decision {
+            font-size: 2.5em;
+            font-weight: bold;
+            margin-bottom: 10px;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.3);
+        }
+
+        .signal-name {
+            font-size: 1.2em;
+            font-weight: bold;
+            margin-bottom: 15px;
+            opacity: 0.9;
+        }
+
+        .signal-strength {
+            font-size: 1em;
+            margin: 10px 0;
+            opacity: 0.8;
+        }
+
+        .trading-details {
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 8px;
+            padding: 15px;
+            margin: 15px 0;
+            text-align: left;
+        }
+
+        .detail-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+            font-size: 0.9em;
+        }
+
+        .detail-row:last-child {
+            margin-bottom: 0;
+        }
+
+        .detail-label {
+            color: rgba(255, 255, 255, 0.7);
+            font-weight: 500;
+        }
+
+        .detail-value {
+            font-weight: bold;
+            font-size: 1em;
+        }
+
+        .entry-price {
+            color: #14F195 !important;
+        }
+
+        .exit-price {
+            color: #ff4444 !important;
+        }
+
+        .stop-loss {
+            color: #ff6b35 !important;
+        }
+
+        .take-profit {
+            color: #14F195 !important;
+        }
+
+        .position-type {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 0.8em;
+            font-weight: bold;
+            display: inline-block;
+            margin-top: 5px;
+        }
+
+        .risk-reward {
+            background: linear-gradient(135deg, #9945FF, #14F195);
+            color: white;
+            padding: 6px 12px;
+            border-radius: 6px;
+            font-size: 0.9em;
+            font-weight: bold;
+            display: inline-block;
+            margin-top: 10px;
+        }
+
+        .signal-reasons {
+            font-size: 0.8em;
+            color: rgba(255, 255, 255, 0.7);
+            margin-top: 15px;
+            line-height: 1.4;
+            font-style: italic;
+        }
+
+        .signal-time {
+            font-size: 0.7em;
+            color: rgba(255, 255, 255, 0.5);
+            margin-top: 10px;
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+            padding-top: 8px;
+        }
+
+        /* CHART SECTION */
+        .chart-container {
+            grid-column: 1 / -1;
+            height: 550px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            padding: 15px;
+            margin-bottom: 20px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .chart-wrapper {
+            position: relative;
+            height: 100%;
+            width: 100%;
+            margin: 0 auto;
+        }
+
+        #priceChart {
+            max-width: 100%;
+            max-height: 100%;
+        }
+
+        /* ALERT SYSTEM */
+        .alert-system {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 1000;
+            max-width: 400px;
+        }
+
+        .alert {
+            background: linear-gradient(135deg, #14F195, #9945FF);
+            border-radius: 10px;
+            padding: 15px;
+            margin-bottom: 10px;
+            box-shadow: 0 5px 15px rgba(20, 241, 149, 0.3);
+            animation: slideInRight 0.5s ease;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .alert:hover {
+            transform: translateX(-5px);
+        }
+
+        .alert strong {
+            font-size: 1.2em;
+            display: block;
+            margin-bottom: 5px;
+        }
+
+        .alert .time {
+            font-size: 0.8em;
+            opacity: 0.8;
+        }
+
+        @keyframes slideInRight {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+
+        /* RESPONSIVE */
+        @media (max-width: 768px) {
+            .main-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .header h1 {
+                font-size: 2em;
+            }
+
+            .price-display {
+                font-size: 2.5em;
+            }
+
+            .signals-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        /* LOADING STATES */
+        .loading {
+            text-align: center;
+            color: rgba(255, 255, 255, 0.6);
+            padding: 40px;
+        }
+
+        .loading::after {
+            content: '';
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            border-top-color: #14F195;
+            animation: spin 1s ease-in-out infinite;
+            margin-left: 10px;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🚀 SOLANA GÜÇLÜ SİNYALLER</h1>
+            <p>Profesyonel Trading Sinyalleri - Sadece Güçlü İşaretler</p>
+
+            <div class="status-bar">
+                <div class="status-item">
+                    <div class="status-indicator" id="connectionStatus"></div>
+                    <span id="connectionText">Bağlanıyor...</span>
+                </div>
+                <div class="status-item">
+                    <span>SOL/USDT</span>
+                </div>
+                <div class="status-item">
+                    <span id="currentTime"></span>
+                </div>
+            </div>
+        </div>
+
+        <!-- ALERT SYSTEM -->
+        <div class="alert-system" id="alertSystem"></div>
+
+        <div class="main-grid">
+            <!-- CURRENT PRICE -->
+            <div class="card">
+                <h2>📊 Güncel Fiyat</h2>
+                <div class="price-display" id="currentPrice">-</div>
+                <div class="price-change" id="priceChange">-</div>
+                <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 15px; margin-top: 20px;">
+                    <div style="text-align: center;">
+                        <div style="color: rgba(255,255,255,0.7); font-size: 0.9em;">24s Yüksek</div>
+                        <div style="font-size: 1.2em; font-weight: bold; color: #14F195;" id="high24h">-</div>
+                    </div>
+                    <div style="text-align: center;">
+                        <div style="color: rgba(255,255,255,0.7); font-size: 0.9em;">24s Düşük</div>
+                        <div style="font-size: 1.2em; font-weight: bold; color: #ff4444;" id="low24h">-</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- MARKET PRESSURE -->
+            <div class="card">
+                <h2>📈 Piyasa Baskısı</h2>
+                <div style="margin: 20px 0;">
+                    <div style="display: flex; height: 40px; border-radius: 6px; overflow: hidden; background: #333;">
+                        <div id="buyPressureBar" style="background: #14F195; width: 50%; display: flex; align-items: center; justify-content: center; color: #000; font-weight: bold;">
+                            50%
+                        </div>
+                        <div id="sellPressureBar" style="background: #ff4444; width: 50%; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: bold;">
+                            50%
+                        </div>
+                    </div>
+                </div>
+                <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 15px;">
+                    <div style="text-align: center;">
+                        <div style="color: #14F195; font-weight: bold;">Alış Vol.</div>
+                        <div id="buyVolume">-</div>
+                    </div>
+                    <div style="text-align: center;">
+                        <div style="color: #ff4444; font-weight: bold;">Satış Vol.</div>
+                        <div id="sellVolume">-</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TRADING SIMULATOR -->
+        <div class="trading-simulator">
+            <div class="simulator-header">
+                <h2>💰 Trading Simulator - Anlık Kar/Zarar</h2>
+                <div style="font-size: 0.9em; opacity: 0.8;">Eğer sinyallere göre işlem yapılsaydı şu anki durum</div>
+            </div>
+
+            <div class="simulator-stats">
+                <div class="stat-card">
+                    <div class="stat-label">Toplam Kar/Zarar</div>
+                    <div class="stat-value" id="totalPnL">$0.00</div>
+                    <div style="font-size: 0.8em; opacity: 0.7; margin-top: 5px;">Başlangıç: $10,000</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Aktif İşlemler</div>
+                    <div class="stat-value" id="activeTrades">0</div>
+                    <div style="font-size: 0.8em; opacity: 0.7; margin-top: 5px;">Açık pozisyonlar</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Başarı Oranı</div>
+                    <div class="stat-value positive" id="winRate">0%</div>
+                    <div style="font-size: 0.8em; opacity: 0.7; margin-top: 5px;">Kazanan işlemler</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Maksimum Çekme</div>
+                    <div class="stat-value negative" id="maxDrawdown">$0.00</div>
+                    <div style="font-size: 0.8em; opacity: 0.7; margin-top: 5px;">En büyük zarar</div>
+                </div>
+            </div>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+                <!-- ACTIVE POSITIONS TABLE -->
+                <div>
+                    <h3 style="margin: 0 0 15px 0; color: #14F195;">📋 Açık Pozisyonlar</h3>
+                    <div class="performance-table">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Algoritma</th>
+                                    <th>Tip</th>
+                                    <th>Giriş</th>
+                                    <th>Hedef</th>
+                                    <th>Stop</th>
+                                    <th>Kar/Zarar</th>
+                                </tr>
+                            </thead>
+                            <tbody id="activePositionsTable">
+                                <tr>
+                                    <td colspan="6" style="text-align: center; color: rgba(255,255,255,0.5);">Açık pozisyon yok</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- ALGORITHM PERFORMANCE TABLE -->
+                <div>
+                    <h3 style="margin: 0 0 15px 0; color: #14F195;">📊 Algoritma Performansı</h3>
+                    <div class="performance-table">
+                        <table id="performanceTable">
+                            <thead>
+                                <tr>
+                                    <th>Algoritma</th>
+                                    <th>Kazanç</th>
+                                    <th>Kayıp</th>
+                                    <th>Kar Fak.</th>
+                                    <th>Net K/Z</th>
+                                </tr>
+                            </thead>
+                            <tbody id="performanceTableBody">
+                                <tr>
+                                    <td class="algorithm-name">⚡ MACD + RSI</td>
+                                    <td class="win-rate" id="macdWinRate">0%</td>
+                                    <td class="loss-rate" id="macdLossRate">0%</td>
+                                    <td class="profit-factor positive" id="macdProfitFactor">0.00</td>
+                                    <td class="positive" id="macdNetPnL">$0.00</td>
+                                </tr>
+                                <tr>
+                                    <td class="algorithm-name">📈 Mean Reversion</td>
+                                    <td class="win-rate" id="meanRevWinRate">0%</td>
+                                    <td class="loss-rate" id="meanRevLossRate">0%</td>
+                                    <td class="profit-factor positive" id="meanRevProfitFactor">0.00</td>
+                                    <td class="positive" id="meanRevNetPnL">$0.00</td>
+                                </tr>
+                                <tr>
+                                    <td class="algorithm-name">🔄 Momentum Reversal</td>
+                                    <td class="win-rate" id="momentumWinRate">0%</td>
+                                    <td class="loss-rate" id="momentumLossRate">0%</td>
+                                    <td class="profit-factor positive" id="momentumProfitFactor">0.00</td>
+                                    <td class="positive" id="momentumNetPnL">$0.00</td>
+                                </tr>
+                                <tr>
+                                    <td class="algorithm-name">🎯 Süper Gösterge</td>
+                                    <td class="win-rate" id="superWinRate">0%</td>
+                                    <td class="loss-rate" id="superLossRate">0%</td>
+                                    <td class="profit-factor positive" id="superProfitFactor">0.00</td>
+                                    <td class="positive" id="superNetPnL">$0.00</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- PERFORMANCE CHART -->
+            <div style="margin-top: 20px;">
+                <h3 style="margin: 0 0 15px 0; color: #14F195;">📈 Algoritma Güvenilirlik Grafiği</h3>
+                <div style="height: 300px; background: rgba(255, 255, 255, 0.05); border-radius: 12px; padding: 15px;">
+                    <canvas id="performanceChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- STRONG SIGNALS SECTION -->
+        <div class="strong-signals">
+            <h2>⚡ GÜÇLÜ SİNYALLER</h2>
+            <div class="signals-grid" id="signalsGrid">
+                <div class="signal-card macd-rsi" id="macdRsiCard">
+                    <div class="signal-decision" id="macdRsiDecision">BEKLE</div>
+                    <div class="signal-name">⚡ MACD + RSI</div>
+                    <div class="signal-strength" id="macdRsiStrength">Güç: -/10</div>
+
+                    <div class="trading-details" id="macdRsiDetails" style="display: none;">
+                        <div class="detail-row">
+                            <span class="detail-label">📍 Pozisyon:</span>
+                            <span class="detail-value position-type" id="macdRsiPosition">NEUTRAL</span>
+                        </div>
+                        <div class="detail-row">
+                            <span class="detail-label">🎯 Giriş Fiyatı:</span>
+                            <span class="detail-value entry-price" id="macdRsiEntryPrice">$-</span>
+                        </div>
+                        <div class="detail-row">
+                            <span class="detail-label">💰 Hedef Fiyat:</span>
+                            <span class="detail-value take-profit" id="macdRsiTargetPrice">$-</span>
+                        </div>
+                        <div class="detail-row">
+                            <span class="detail-label">🛑 Stop Loss:</span>
+                            <span class="detail-value stop-loss" id="macdRsiStopLoss">$-</span>
+                        </div>
+                        <div class="risk-reward" id="macdRsiRiskReward">Risk/Reward: -</div>
+                    </div>
+
+                    <div class="signal-reasons" id="macdRsiReasons">Sinyal bekleniyor...</div>
+                    <div class="signal-time" id="macdRsiTime">-</div>
+                </div>
+
+                <div class="signal-card mean-reversion" id="meanRevCard">
+                    <div class="signal-decision" id="meanRevDecision">BEKLE</div>
+                    <div class="signal-name">📈 Mean Reversion</div>
+                    <div class="signal-strength" id="meanRevStrength">Güç: -/10</div>
+
+                    <div class="trading-details" id="meanRevDetails" style="display: none;">
+                        <div class="detail-row">
+                            <span class="detail-label">📍 Pozisyon:</span>
+                            <span class="detail-value position-type" id="meanRevPosition">NEUTRAL</span>
+                        </div>
+                        <div class="detail-row">
+                            <span class="detail-label">🎯 Giriş Fiyatı:</span>
+                            <span class="detail-value entry-price" id="meanRevEntryPrice">$-</span>
+                        </div>
+                        <div class="detail-row">
+                            <span class="detail-label">💰 Hedef Fiyat:</span>
+                            <span class="detail-value take-profit" id="meanRevTargetPrice">$-</span>
+                        </div>
+                        <div class="detail-row">
+                            <span class="detail-label">🛑 Stop Loss:</span>
+                            <span class="detail-value stop-loss" id="meanRevStopLoss">$-</span>
+                        </div>
+                        <div class="risk-reward" id="meanRevRiskReward">Risk/Reward: -</div>
+                    </div>
+
+                    <div class="signal-reasons" id="meanRevReasons">Sinyal bekleniyor...</div>
+                    <div class="signal-time" id="meanRevTime">-</div>
+                </div>
+
+                <div class="signal-card momentum" id="momentumCard">
+                    <div class="signal-decision" id="momentumDecision">BEKLE</div>
+                    <div class="signal-name">🔄 Momentum Rev.</div>
+                    <div class="signal-strength" id="momentumStrength">Güç: -/10</div>
+
+                    <div class="trading-details" id="momentumDetails" style="display: none;">
+                        <div class="detail-row">
+                            <span class="detail-label">📍 Pozisyon:</span>
+                            <span class="detail-value position-type" id="momentumPosition">NEUTRAL</span>
+                        </div>
+                        <div class="detail-row">
+                            <span class="detail-label">🎯 Giriş Fiyatı:</span>
+                            <span class="detail-value entry-price" id="momentumEntryPrice">$-</span>
+                        </div>
+                        <div class="detail-row">
+                            <span class="detail-label">💰 Hedef Fiyat:</span>
+                            <span class="detail-value take-profit" id="momentumTargetPrice">$-</span>
+                        </div>
+                        <div class="detail-row">
+                            <span class="detail-label">🛑 Stop Loss:</span>
+                            <span class="detail-value stop-loss" id="momentumStopLoss">$-</span>
+                        </div>
+                        <div class="risk-reward" id="momentumRiskReward">Risk/Reward: -</div>
+                    </div>
+
+                    <div class="signal-reasons" id="momentumReasons">Sinyal bekleniyor...</div>
+                    <div class="signal-time" id="momentumTime">-</div>
+                </div>
+
+                <!-- SÜPER KAZANDIRAN GÖSTERGE -->
+                <div class="signal-card super-indicator" id="superIndicatorCard" style="border: 3px solid gold; background: linear-gradient(135deg, rgba(255, 215, 0, 0.2), rgba(255, 165, 0, 0.1));">
+                    <div class="signal-decision" id="superIndicatorDecision" style="color: gold; text-shadow: 0 0 10px gold;">⚡ SÜPER</div>
+                    <div class="signal-name" style="color: gold;">🎯 Süper Kazandıran</div>
+                    <div class="signal-strength" id="superIndicatorStrength" style="color: gold;">Güç: -/10</div>
+
+                    <div class="trading-details" id="superIndicatorDetails" style="display: none; border: 1px solid gold;">
+                        <div class="detail-row">
+                            <span class="detail-label">📍 Pozisyon:</span>
+                            <span class="detail-value position-type" id="superIndicatorPosition" style="background: gold; color: black;">NEUTRAL</span>
+                        </div>
+                        <div class="detail-row">
+                            <span class="detail-label">🎯 Giriş Fiyatı:</span>
+                            <span class="detail-value entry-price" id="superIndicatorEntryPrice">$-</span>
+                        </div>
+                        <div class="detail-row">
+                            <span class="detail-label">💰 Hedef Fiyat:</span>
+                            <span class="detail-value take-profit" id="superIndicatorTargetPrice">$-</span>
+                        </div>
+                        <div class="detail-row">
+                            <span class="detail-label">🛑 Stop Loss:</span>
+                            <span class="detail-value stop-loss" id="superIndicatorStopLoss">$-</span>
+                        </div>
+                        <div class="risk-reward" id="superIndicatorRiskReward" style="background: linear-gradient(135deg, gold, orange);">Risk/Reward: -</div>
+                    </div>
+
+                    <div class="signal-reasons" id="superIndicatorReasons" style="color: gold; font-weight: bold;">Son 30dk analiz ediliyor...</div>
+                    <div class="signal-time" id="superIndicatorTime" style="color: gold;">-</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- BTC SECTION -->
+        <div class="btc-section">
+            <div class="btc-header">
+                <h2 class="btc-title">₿ BITCOIN TRADING STRATEJİLERİ</h2>
+                <div style="font-size: 0.9em; opacity: 0.8;">BTC/USDT - Momentum & Volatilite Stratejileri</div>
+            </div>
+
+            <div class="btc-grid">
+                <!-- BTC PRICE CARD -->
+                <div class="btc-card">
+                    <h3 style="color: #F7931A; margin-bottom: 15px;">₿ BTC/USDT Fiyatı</h3>
+                    <div style="font-size: 2.5em; font-weight: bold; color: #F7931A; margin: 15px 0;" id="btcPrice">$-</div>
+                    <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px;">
+                        <div style="text-align: center;">
+                            <div style="color: rgba(255,255,255,0.7); font-size: 0.8em;">24s Değişim</div>
+                            <div style="font-size: 1.1em; font-weight: bold;" id="btcChange">-%</div>
+                        </div>
+                        <div style="text-align: center;">
+                            <div style="color: rgba(255,255,255,0.7); font-size: 0.8em;">24s Hacim</div>
+                            <div style="font-size: 1.1em; font-weight: bold;" id="btcVolume">-$</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- BTC MINI CHART -->
+                <div class="btc-card">
+                    <h3 style="color: #F7931A; margin-bottom: 15px;">₿ BTC Mini Grafik (1m)</h3>
+                    <div style="height: 200px;">
+                        <canvas id="btcMiniChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- BTC SIGNALS -->
+            <div class="btc-signals">
+                <div class="btc-signal-card btc-momentum">
+                    <h4 style="margin-bottom: 10px;">🚀 BTC Momentum Stratejisi</h4>
+                    <div style="font-size: 1.5em; font-weight: bold; margin: 10px 0;" id="btcMomentumDecision">BEKLE</div>
+                    <div style="font-size: 0.9em; opacity: 0.8;" id="btcMomentumStrength">Güç: -/10</div>
+                    <div style="font-size: 0.8em; margin-top: 10px;" id="btcMomentumReasons">BTC momentum analizi bekleniyor...</div>
+                    <div style="font-size: 0.7em; opacity: 0.6; margin-top: 8px;" id="btcMomentumTime">-</div>
+                </div>
+
+                <div class="btc-signal-card btc-volatility">
+                    <h4 style="margin-bottom: 10px;">📊 BTC Volatilite Stratejisi</h4>
+                    <div style="font-size: 1.5em; font-weight: bold; margin: 10px 0;" id="btcVolatilityDecision">BEKLE</div>
+                    <div style="font-size: 0.9em; opacity: 0.8;" id="btcVolatilityStrength">Güç: -/10</div>
+                    <div style="font-size: 0.8em; margin-top: 10px;" id="btcVolatilityReasons">BTC volatilite analizi bekleniyor...</div>
+                    <div style="font-size: 0.7em; opacity: 0.6; margin-top: 8px;" id="btcVolatilityTime">-</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- SIMPLE CHART -->
+        <div class="chart-container">
+            <h2 style="margin-bottom: 15px;">📊 SOL/USDT Fiyat Grafiği (1m)</h2>
+            <div class="chart-wrapper">
+                <canvas id="priceChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const socket = io();
+        let priceChart;
+        let alerts = [];
+
+        // Initialize chart with indicators
+        function initChart() {
+            const ctx = document.getElementById('priceChart').getContext('2d');
+            priceChart = new Chart(ctx, {
+                type: 'candlestick',
+                data: {
+                    datasets: [
+                        {
+                            label: 'SOL/USDT',
+                            data: [],
+                            color: {
+                                up: '#14F195',
+                                down: '#ff4444',
+                                unchanged: '#888'
+                            },
+                            borderColor: {
+                                up: '#14F195',
+                                down: '#ff4444',
+                                unchanged: '#888'
+                            }
+                        },
+                        // Supertrend Upper Band
+                        {
+                            label: 'Supertrend Üst',
+                            type: 'line',
+                            data: [],
+                            borderColor: '#ff6b35',
+                            backgroundColor: 'rgba(255, 107, 53, 0.1)',
+                            borderWidth: 2,
+                            pointRadius: 0,
+                            fill: false,
+                            tension: 0.1,
+                            yAxisID: 'y'
+                        },
+                        // Supertrend Lower Band
+                        {
+                            label: 'Supertrend Alt',
+                            type: 'line',
+                            data: [],
+                            borderColor: '#14F195',
+                            backgroundColor: 'rgba(20, 241, 149, 0.1)',
+                            borderWidth: 2,
+                            pointRadius: 0,
+                            fill: false,
+                            tension: 0.1,
+                            yAxisID: 'y'
+                        },
+                        // Ichimoku Tenkan-sen
+                        {
+                            label: 'Tenkan-sen',
+                            type: 'line',
+                            data: [],
+                            borderColor: '#9945FF',
+                            borderWidth: 1,
+                            pointRadius: 0,
+                            fill: false,
+                            tension: 0.1,
+                            yAxisID: 'y'
+                        },
+                        // Ichimoku Kijun-sen
+                        {
+                            label: 'Kijun-sen',
+                            type: 'line',
+                            data: [],
+                            borderColor: '#FFD700',
+                            borderWidth: 1,
+                            pointRadius: 0,
+                            fill: false,
+                            tension: 0.1,
+                            yAxisID: 'y'
+                        },
+                        // Süper Gösterge Sinyalleri
+                        {
+                            label: 'Süper AL Sinyali',
+                            type: 'scatter',
+                            data: [],
+                            backgroundColor: 'gold',
+                            borderColor: 'gold',
+                            borderWidth: 2,
+                            pointRadius: 8,
+                            pointStyle: 'triangle',
+                            yAxisID: 'y'
+                        },
+                        {
+                            label: 'Süper SAT Sinyali',
+                            type: 'scatter',
+                            data: [],
+                            backgroundColor: 'orange',
+                            borderColor: 'orange',
+                            borderWidth: 2,
+                            pointRadius: 8,
+                            pointStyle: 'triangle',
+                            rotation: 180,
+                            yAxisID: 'y'
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    layout: {
+                        padding: {
+                            left: 10,
+                            right: 10,
+                            top: 10,
+                            bottom: 10
+                        }
+                    },
+                    scales: {
+                        x: {
+                            type: 'time',
+                            time: {
+                                unit: 'minute',
+                                displayFormats: { minute: 'HH:mm' }
+                            },
+                            grid: { color: 'rgba(255,255,255,0.1)' },
+                            ticks: {
+                                color: '#fff',
+                                maxTicksLimit: 8,
+                                padding: 15,
+                                font: {
+                                    size: 11
+                                }
+                            },
+                            offset: true,
+                            bounds: 'ticks'
+                        },
+                        y: {
+                            grid: { color: 'rgba(255,255,255,0.1)' },
+                            ticks: {
+                                color: '#fff',
+                                padding: 15,
+                                font: {
+                                    size: 11
+                                },
+                                callback: function(value) {
+                                    return '$' + value.toFixed(2);
+                                }
+                            },
+                            position: 'right'
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            display: true,
+                            position: 'top',
+                            labels: {
+                                color: '#fff',
+                                usePointStyle: true,
+                                padding: 15,
+                                font: {
+                                    size: 11
+                                },
+                                boxWidth: 12,
+                                boxHeight: 12
+                            }
+                        },
+                        tooltip: {
+                            mode: 'index',
+                            intersect: false,
+                            backgroundColor: 'rgba(0,0,0,0.9)',
+                            titleColor: '#fff',
+                            bodyColor: '#fff',
+                            borderColor: '#14F195',
+                            borderWidth: 1,
+                            cornerRadius: 8,
+                            padding: 12
+                        }
+                    },
+                    animation: {
+                        duration: 0 // Disable animations for faster updates
+                    },
+                    interaction: {
+                        mode: 'index',
+                        intersect: false
+                    },
+                    elements: {
+                        point: {
+                            radius: 0
+                        },
+                        line: {
+                            borderWidth: 1.5
+                        }
+                    }
+                }
+            });
+        }
+
+        // Update time
+        function updateTime() {
+            const now = new Date();
+            document.getElementById('currentTime').textContent = now.toLocaleTimeString('tr-TR');
+        }
+
+        // Show alert
+        function showAlert(message, type = 'info') {
+            const alertDiv = document.createElement('div');
+            alertDiv.className = 'alert';
+            alertDiv.innerHTML = `
+                <strong>${message}</strong>
+                <div class="time">${new Date().toLocaleTimeString('tr-TR')}</div>
+            `;
+
+            const alertSystem = document.getElementById('alertSystem');
+            alertSystem.insertBefore(alertDiv, alertSystem.firstChild);
+
+            // Remove after 10 seconds
+            setTimeout(() => {
+                if (alertDiv.parentNode) {
+                    alertDiv.remove();
+                }
+            }, 10000);
+
+            // Limit to 5 alerts
+            const existingAlerts = alertSystem.children;
+            if (existingAlerts.length > 5) {
+                alertSystem.removeChild(existingAlerts[existingAlerts.length - 1]);
+            }
+        }
+
+        // Update signal display with detailed trading information
+        function updateSignal(strategy, signal) {
+            const decisionEl = document.getElementById(`${strategy}Decision`);
+            const strengthEl = document.getElementById(`${strategy}Strength`);
+            const reasonsEl = document.getElementById(`${strategy}Reasons`);
+            const timeEl = document.getElementById(`${strategy}Time`);
+            const detailsEl = document.getElementById(`${strategy}Details`);
+            const cardEl = document.querySelector(`.${strategy.replace('Rev', '-reversion').replace('Rsi', '-rsi')}`);
+
+            if (!signal || !decisionEl) return;
+
+            // Use current market price instead of signal price for accuracy
+            const entryPrice = currentMarketPrice || signal.price;
+            let positionType = 'NEUTRAL';
+            let stopLoss = 0;
+            let takeProfit = 0;
+            let decisionText = 'BEKLE';
+
+            // Calculate trading parameters based on signal type
+            if (signal.type === 'BUY') {
+                positionType = 'LONG';
+                decisionText = 'AL';
+                stopLoss = entryPrice * 0.97; // 3% stop loss below entry
+                takeProfit = entryPrice * 1.06; // 6% take profit above entry
+            } else if (signal.type === 'SELL') {
+                positionType = 'SHORT';
+                decisionText = 'SAT';
+                stopLoss = entryPrice * 1.03; // 3% stop loss above entry
+                takeProfit = entryPrice * 0.94; // 6% take profit below entry
+            }
+
+            // Calculate Risk/Reward ratio
+            const risk = Math.abs(entryPrice - stopLoss);
+            const reward = Math.abs(takeProfit - entryPrice);
+            const riskRewardRatio = risk > 0 ? (reward / risk).toFixed(1) : '0';
+
+            // Update decision display
+            decisionEl.textContent = decisionText;
+            decisionEl.style.color = signal.type === 'BUY' ? '#14F195' : signal.type === 'SELL' ? '#ff4444' : '#888';
+
+            // Update basic info
+            strengthEl.textContent = `Güç: ${signal.strength}/10`;
+            reasonsEl.textContent = signal.reasons.slice(0, 2).join(' • ');
+            timeEl.textContent = new Date(signal.timestamp).toLocaleTimeString('tr-TR');
+
+            // Update trading details
+            if (detailsEl) {
+                document.getElementById(`${strategy}Position`).textContent = positionType;
+                document.getElementById(`${strategy}EntryPrice`).textContent = `$${entryPrice.toFixed(2)}`;
+                document.getElementById(`${strategy}TargetPrice`).textContent = `$${takeProfit.toFixed(2)}`;
+                document.getElementById(`${strategy}StopLoss`).textContent = `$${stopLoss.toFixed(2)}`;
+                document.getElementById(`${strategy}RiskReward`).textContent = `Risk/Reward: 1:${riskRewardRatio}`;
+
+                // Show trading details
+                detailsEl.style.display = 'block';
+            }
+
+            // Update card styling based on signal strength
+            if (signal.strength >= 7) {
+                cardEl.className = `signal-card ${strategy.replace('Rev', '-reversion').replace('Rsi', '-rsi')} strong-${signal.type.toLowerCase()}`;
+
+                // Show strong signal alert with trading details
+                const strategyName = strategy === 'macdRsi' ? 'MACD+RSI' :
+                                   strategy === 'meanRev' ? 'Mean Reversion' :
+                                   strategy === 'momentum' ? 'Momentum Reversal' : strategy;
+
+                const alertMessage = `🚨 ${decisionText} SİNYALI: ${strategyName} | Giriş: $${entryPrice.toFixed(2)} | Hedef: $${takeProfit.toFixed(2)} | Stop: $${stopLoss.toFixed(2)}`;
+                showAlert(alertMessage, 'strong');
+            } else {
+                cardEl.className = `signal-card ${strategy.replace('Rev', '-reversion').replace('Rsi', '-rsi')}`;
+                if (detailsEl) detailsEl.style.display = 'none';
+            }
+        }
+
+        // Socket event handlers
+        socket.on('connect', () => {
+            document.getElementById('connectionStatus').className = 'status-indicator connected';
+            document.getElementById('connectionText').textContent = 'Bağlı';
+            showAlert('✅ Sunucuya bağlandı', 'success');
+        });
+
+        socket.on('disconnect', () => {
+            document.getElementById('connectionStatus').className = 'status-indicator';
+            document.getElementById('connectionText').textContent = 'Bağlantı Koptu';
+            showAlert('❌ Bağlantı koptu', 'error');
+        });
+
+        // Store current market prices
+        let currentMarketPrice = 0;
+        let currentBTCPrice = 0;
+        let btcMiniChart;
+
+        // Süper gösterge için veri saklama
+        let superIndicatorData = [];
+        let lastSuperSignalTime = 0;
+
+        // Göstergeler için veri saklama
+        let supertrendData = { upper: [], lower: [] };
+        let ichimokuData = { tenkan: [], kijun: [] };
+        let superSignalsData = { buy: [], sell: [] };
+
+        // TRADING SIMULATOR DATA
+        let tradingSimulator = {
+            initialBalance: 10000,
+            currentBalance: 10000,
+            activeTrades: [],
+            closedTrades: [],
+            maxDrawdown: 0,
+            algorithms: {
+                macdRsi: {
+                    name: 'MACD + RSI',
+                    totalTrades: 0,
+                    winningTrades: 0,
+                    losingTrades: 0,
+                    netPnL: 0,
+                    winRate: 0,
+                    profitFactor: 0
+                },
+                meanRev: {
+                    name: 'Mean Reversion',
+                    totalTrades: 0,
+                    winningTrades: 0,
+                    losingTrades: 0,
+                    netPnL: 0,
+                    winRate: 0,
+                    profitFactor: 0
+                },
+                momentum: {
+                    name: 'Momentum Reversal',
+                    totalTrades: 0,
+                    winningTrades: 0,
+                    losingTrades: 0,
+                    netPnL: 0,
+                    winRate: 0,
+                    profitFactor: 0
+                },
+                super: {
+                    name: 'Süper Gösterge',
+                    totalTrades: 0,
+                    winningTrades: 0,
+                    losingTrades: 0,
+                    netPnL: 0,
+                    winRate: 0,
+                    profitFactor: 0
+                }
+            }
+        };
+
+        socket.on('market_data', (data) => {
+            currentMarketPrice = data.price; // Store current price
+            document.getElementById('currentPrice').textContent = `$${data.price.toFixed(2)}`;
+
+            const changeElement = document.getElementById('priceChange');
+            const change = data.change || 0;
+            const changePercent = data.changePercent || 0;
+            changeElement.textContent = `${change >= 0 ? '+' : ''}${change.toFixed(2)} (${changePercent.toFixed(2)}%)`;
+            changeElement.className = `price-change ${change >= 0 ? 'positive' : 'negative'}`;
+
+            document.getElementById('high24h').textContent = `$${data.high24h.toFixed(2)}`;
+            document.getElementById('low24h').textContent = `$${data.low24h.toFixed(2)}`;
+
+            // Update pressure bars
+            if (data.buyPressure !== undefined && data.sellPressure !== undefined) {
+                const totalPressure = data.buyPressure + data.sellPressure;
+                const buyRatio = totalPressure > 0 ? (data.buyPressure / totalPressure) * 100 : 50;
+                const sellRatio = 100 - buyRatio;
+
+                document.getElementById('buyPressureBar').style.width = buyRatio + '%';
+                document.getElementById('sellPressureBar').style.width = sellRatio + '%';
+                document.getElementById('buyPressureBar').textContent = buyRatio.toFixed(1) + '%';
+                document.getElementById('sellPressureBar').textContent = sellRatio.toFixed(1) + '%';
+
+                document.getElementById('buyVolume').textContent = formatNumber(data.buyVolume || 0);
+                document.getElementById('sellVolume').textContent = formatNumber(data.sellVolume || 0);
+            }
+        });
+
+        socket.on('trading_signal', (signal) => {
+            // Only show strong signals (7+ strength)
+            if (signal.strength >= 7) {
+                if (signal.reasons.some(reason => reason.includes('MACD+RSI'))) {
+                    updateSignal('macdRsi', signal);
+                    executeMockTrade('macdRsi', signal);
+                } else if (signal.reasons.some(reason => reason.includes('MEAN REVERSION'))) {
+                    updateSignal('meanRev', signal);
+                    executeMockTrade('meanRev', signal);
+                } else if (signal.reasons.some(reason => reason.includes('MOMENTUM REVERSAL'))) {
+                    updateSignal('momentum', signal);
+                    executeMockTrade('momentum', signal);
+                }
+            }
+        });
+
+        socket.on('candlestick_update', ({ interval, data }) => {
+            if (interval === '1m' && priceChart) {
+                // Add new candlestick to chart
+                const newCandle = {
+                    x: data.time,
+                    o: data.open,
+                    h: data.high,
+                    l: data.low,
+                    c: data.close
+                };
+
+                // Check if we already have this candle (update existing)
+                const existingIndex = priceChart.data.datasets[0].data.findIndex(
+                    candle => candle.x === data.time
+                );
+
+                if (existingIndex >= 0) {
+                    // Update existing candle
+                    priceChart.data.datasets[0].data[existingIndex] = newCandle;
+                } else {
+                    // Add new candle
+                    priceChart.data.datasets[0].data.push(newCandle);
+
+                    // Keep only last 100 candles
+                    if (priceChart.data.datasets[0].data.length > 100) {
+                        priceChart.data.datasets[0].data.shift();
+                    }
+                }
+
+                // Fast update without animation
+                priceChart.update('none');
+            }
+        });
+
+        // Utility functions
+        function formatNumber(num) {
+            if (!num || isNaN(num)) return '0';
+            const numValue = Number(num);
+            if (numValue >= 1e9) return (numValue / 1e9).toFixed(1) + 'B';
+            if (numValue >= 1e6) return (numValue / 1e6).toFixed(1) + 'M';
+            if (numValue >= 1e3) return (numValue / 1e3).toFixed(1) + 'K';
+            return numValue.toFixed(0);
+        }
+
+        // Initialize
+        initChart();
+        initPerformanceChart();
+        setInterval(updateTime, 1000);
+        updateTime();
+
+        // Load last 30 minutes of data on startup
+        loadHistoricalData();
+
+        // Load historical data function
+        async function loadHistoricalData() {
+            try {
+                console.log('📊 Loading last 30 minutes of candlestick data...');
+                const response = await fetch('/api/candles/1m?limit=30');
+                const data = await response.json();
+
+                if (data && data.length > 0 && priceChart) {
+                    console.log(`✅ Loaded ${data.length} historical candles`);
+
+                    // Convert data to candlestick format
+                    const chartData = data.map(candle => ({
+                        x: candle.time,
+                        o: candle.open,
+                        h: candle.high,
+                        l: candle.low,
+                        c: candle.close
+                    }));
+
+                    // Update chart with historical data
+                    priceChart.data.datasets[0].data = chartData;
+                    priceChart.update('none');
+
+                    // Süper gösterge için veriyi sakla
+                    superIndicatorData = data.slice(-30); // Son 30 dakikalık veri
+                    updateSuperIndicator();
+
+                    // Göstergeleri hesapla
+                    calculateIndicators(superIndicatorData);
+
+                    console.log('📈 Candlestick chart updated with historical data');
+                } else {
+                    console.log('❌ No historical data received');
+                }
+            } catch (error) {
+                console.error('❌ Error loading historical data:', error);
+            }
+        }
+
+        // Süper gösterge güncelleme fonksiyonu
+        function updateSuperIndicator() {
+            if (superIndicatorData.length < 10) return;
+
+            const now = Date.now();
+            const thirtyMinutesAgo = now - (30 * 60 * 1000);
+
+            // Son 30 dakikalık veriyi filtrele
+            const recentData = superIndicatorData.filter(candle => candle.time >= thirtyMinutesAgo);
+
+            if (recentData.length < 10) return;
+
+            // Momentum analizi
+            const prices = recentData.map(c => c.close);
+            const volumes = recentData.map(c => c.volume || 1000);
+
+            // Trend analizi (son 5 kapanış)
+            const last5Prices = prices.slice(-5);
+            const trendUp = last5Prices.every((price, i) => i === 0 || price >= last5Prices[i-1]);
+
+            // Volume analizi
+            const avgVolume = volumes.reduce((sum, vol) => sum + vol, 0) / volumes.length;
+            const lastVolume = volumes[volumes.length - 1];
+            const volumeSpike = lastVolume > avgVolume * 1.5;
+
+            // RSI hesaplama
+            const gains = [];
+            const losses = [];
+            for (let i = 1; i < prices.length; i++) {
+                const change = prices[i] - prices[i - 1];
+                gains.push(change > 0 ? change : 0);
+                losses.push(change < 0 ? Math.abs(change) : 0);
+            }
+
+            let rsi = 50; // Default
+            if (gains.length >= 14 && losses.length >= 14) {
+                const avgGain = gains.slice(-14).reduce((a, b) => a + b, 0) / 14;
+                const avgLoss = losses.slice(-14).reduce((a, b) => a + b, 0) / 14;
+
+                if (avgLoss > 0) {
+                    const rs = avgGain / avgLoss;
+                    rsi = 100 - (100 / (1 + rs));
+                }
+            }
+
+            // Süper sinyal koşulları
+            let signalType = null;
+            let signalStrength = 0;
+            let reasons = [];
+
+            // AL sinyali koşulları
+            if (trendUp && volumeSpike && rsi < 40) {
+                signalType = 'BUY';
+                signalStrength = Math.min(10, Math.round((volumeSpike ? 3 : 0) + (rsi < 30 ? 3 : 1) + (trendUp ? 2 : 0) + 2));
+                reasons = [
+                    '📈 Güçlü yukarı trend',
+                    '📊 Yüksek hacimli mum',
+                    '📉 RSI aşırı satım bölgesinde',
+                    '🎯 Son 30dk analizine göre AL'
+                ];
+            }
+            // SAT sinyali koşulları
+            else if (!trendUp && volumeSpike && rsi > 70) {
+                signalType = 'SELL';
+                signalStrength = Math.min(10, Math.round((volumeSpike ? 3 : 0) + (rsi > 75 ? 3 : 1) + (!trendUp ? 2 : 0) + 2));
+                reasons = [
+                    '📉 Güçlü aşağı trend',
+                    '📊 Yüksek hacimli mum',
+                    '📈 RSI aşırı alım bölgesinde',
+                    '🎯 Son 30dk analizine göre SAT'
+                ];
+            }
+
+            // Sinyal varsa göster
+            if (signalType && signalStrength >= 8 && (now - lastSuperSignalTime) > 300000) { // 5 dakika cooldown
+                lastSuperSignalTime = now;
+
+                const superSignal = {
+                    type: signalType,
+                    price: currentMarketPrice,
+                    strength: signalStrength,
+                    timestamp: now,
+                    reasons: reasons
+                };
+
+                updateSuperIndicatorDisplay(superSignal);
+            }
+
+            // Süper gösterge durumunu güncelle
+            updateSuperIndicatorStatus(recentData.length, rsi.toFixed(1), volumeSpike);
+        }
+
+        // Süper gösterge durumunu güncelle
+        function updateSuperIndicatorStatus(dataPoints, rsi, volumeSpike) {
+            const reasonsEl = document.getElementById('superIndicatorReasons');
+            const strengthEl = document.getElementById('superIndicatorStrength');
+
+            if (reasonsEl) {
+                reasonsEl.textContent = `${dataPoints} veri noktası analiz edildi | RSI: ${rsi} | Hacim: ${volumeSpike ? 'YÜKSEK' : 'NORMAL'}`;
+            }
+
+            if (strengthEl) {
+                const analysisStrength = Math.round((volumeSpike ? 3 : 1) + (rsi < 30 || rsi > 70 ? 2 : 1) + 2);
+                strengthEl.textContent = `Güç: ${analysisStrength}/10`;
+            }
+        }
+
+        // Süper gösterge sinyalini göster
+        function updateSuperIndicatorDisplay(signal) {
+            const decisionEl = document.getElementById('superIndicatorDecision');
+            const strengthEl = document.getElementById('superIndicatorStrength');
+            const reasonsEl = document.getElementById('superIndicatorReasons');
+            const timeEl = document.getElementById('superIndicatorTime');
+            const detailsEl = document.getElementById('superIndicatorDetails');
+
+            if (!signal || !decisionEl) return;
+
+            const entryPrice = signal.price;
+            let positionType = 'NEUTRAL';
+            let stopLoss = 0;
+            let takeProfit = 0;
+            let decisionText = 'BEKLE';
+
+            // Süper gösterge için özel parametreler
+            if (signal.type === 'BUY') {
+                positionType = 'LONG';
+                decisionText = 'AL';
+                stopLoss = entryPrice * 0.95; // Daha sıkı stop loss
+                takeProfit = entryPrice * 1.08; // Daha yüksek hedef
+            } else if (signal.type === 'SELL') {
+                positionType = 'SHORT';
+                decisionText = 'SAT';
+                stopLoss = entryPrice * 1.05; // Daha sıkı stop loss
+                takeProfit = entryPrice * 0.92; // Daha yüksek hedef
+            }
+
+            // Risk/Reward hesaplama
+            const risk = Math.abs(entryPrice - stopLoss);
+            const reward = Math.abs(takeProfit - entryPrice);
+            const riskRewardRatio = risk > 0 ? (reward / risk).toFixed(1) : '0';
+
+            // Update display
+            decisionEl.textContent = decisionText;
+            decisionEl.style.color = signal.type === 'BUY' ? 'gold' : 'orange';
+
+            strengthEl.textContent = `Güç: ${signal.strength}/10`;
+            reasonsEl.textContent = signal.reasons.join(' • ');
+            timeEl.textContent = new Date(signal.timestamp).toLocaleTimeString('tr-TR');
+
+            // Update trading details
+            if (detailsEl) {
+                document.getElementById('superIndicatorPosition').textContent = positionType;
+                document.getElementById('superIndicatorEntryPrice').textContent = `$${entryPrice.toFixed(2)}`;
+                document.getElementById('superIndicatorTargetPrice').textContent = `$${takeProfit.toFixed(2)}`;
+                document.getElementById('superIndicatorStopLoss').textContent = `$${stopLoss.toFixed(2)}`;
+                document.getElementById('superIndicatorRiskReward').textContent = `Risk/Reward: 1:${riskRewardRatio}`;
+
+                detailsEl.style.display = 'block';
+            }
+
+            // Süper sinyal uyarısı
+            const alertMessage = `🎯 SÜPER SİNYAL: ${decisionText} | Giriş: $${entryPrice.toFixed(2)} | Hedef: $${takeProfit.toFixed(2)} | Stop: $${stopLoss.toFixed(2)} | Risk/Reward: 1:${riskRewardRatio}`;
+            showAlert(alertMessage, 'super');
+
+            // Sinyali chart'a ekle
+            const signalPoint = {
+                x: signal.timestamp,
+                y: entryPrice
+            };
+
+            if (signal.type === 'BUY') {
+                superSignalsData.buy.push(signalPoint);
+                if (superSignalsData.buy.length > 10) {
+                    superSignalsData.buy.shift();
+                }
+            } else {
+                superSignalsData.sell.push(signalPoint);
+                if (superSignalsData.sell.length > 10) {
+                    superSignalsData.sell.shift();
+                }
+            }
+
+            // Chart'ı güncelle
+            updateChartWithIndicators();
+
+            console.log('🎯 Süper gösterge sinyali:', signal);
+        }
+
+        // Göstergeleri hesapla ve chart'a ekle
+        function calculateIndicators(data) {
+            if (!data || data.length < 20) return;
+
+            // Supertrend hesaplama
+            const supertrend = calculateSupertrend(data, 3, 2); // ATR period 3, multiplier 2
+
+            // Ichimoku hesaplama
+            const ichimoku = calculateIchimoku(data);
+
+            // Verileri güncelle
+            supertrendData.upper = supertrend.upper;
+            supertrendData.lower = supertrend.lower;
+            ichimokuData.tenkan = ichimoku.tenkan;
+            ichimokuData.kijun = ichimoku.kijun;
+
+            // Chart'ı güncelle
+            updateChartWithIndicators();
+        }
+
+        // Supertrend hesaplama fonksiyonu
+        function calculateSupertrend(data, atrPeriod = 3, multiplier = 2) {
+            const upper = [];
+            const lower = [];
+            const atr = calculateATR(data, atrPeriod);
+
+            for (let i = 0; i < data.length; i++) {
+                if (i < atrPeriod) {
+                    upper.push(null);
+                    lower.push(null);
+                    continue;
+                }
+
+                const hl2 = (data[i].h + data[i].l) / 2;
+                const atrValue = atr[i];
+
+                const upperBand = hl2 + (multiplier * atrValue);
+                const lowerBand = hl2 - (multiplier * atrValue);
+
+                if (i === atrPeriod) {
+                    upper.push(upperBand);
+                    lower.push(lowerBand);
+                } else {
+                    const prevUpper = upper[i - 1];
+                    const prevLower = lower[i - 1];
+                    const prevClose = data[i - 1].c;
+
+                    upper.push(prevClose > prevUpper ? Math.max(upperBand, prevUpper) : upperBand);
+                    lower.push(prevClose < prevLower ? Math.min(lowerBand, prevLower) : lowerBand);
+                }
+            }
+
+            return { upper, lower };
+        }
+
+        // ATR hesaplama
+        function calculateATR(data, period = 14) {
+            const atr = [];
+            const trueRanges = [];
+
+            for (let i = 0; i < data.length; i++) {
+                if (i === 0) {
+                    trueRanges.push(data[i].h - data[i].l);
+                } else {
+                    const tr1 = data[i].h - data[i].l;
+                    const tr2 = Math.abs(data[i].h - data[i - 1].c);
+                    const tr3 = Math.abs(data[i].l - data[i - 1].c);
+                    trueRanges.push(Math.max(tr1, tr2, tr3));
+                }
+            }
+
+            for (let i = 0; i < data.length; i++) {
+                if (i < period - 1) {
+                    atr.push(null);
+                } else if (i === period - 1) {
+                    const sum = trueRanges.slice(0, period).reduce((a, b) => a + b, 0);
+                    atr.push(sum / period);
+                } else {
+                    const prevATR = atr[i - 1];
+                    atr.push((prevATR * (period - 1) + trueRanges[i]) / period);
+                }
+            }
+
+            return atr;
+        }
+
+        // Ichimoku hesaplama fonksiyonu
+        function calculateIchimoku(data) {
+            const tenkan = [];
+            const kijun = [];
+
+            for (let i = 0; i < data.length; i++) {
+                // Tenkan-sen (Conversion Line): (9-period high + 9-period low) / 2
+                if (i >= 8) {
+                    const period9High = Math.max(...data.slice(i - 8, i + 1).map(d => d.h));
+                    const period9Low = Math.min(...data.slice(i - 8, i + 1).map(d => d.l));
+                    tenkan.push((period9High + period9Low) / 2);
+                } else {
+                    tenkan.push(null);
+                }
+
+                // Kijun-sen (Base Line): (26-period high + 26-period low) / 2
+                if (i >= 25) {
+                    const period26High = Math.max(...data.slice(i - 25, i + 1).map(d => d.h));
+                    const period26Low = Math.min(...data.slice(i - 25, i + 1).map(d => d.l));
+                    kijun.push((period26High + period26Low) / 2);
+                } else {
+                    kijun.push(null);
+                }
+            }
+
+            return { tenkan, kijun };
+        }
+
+        // Chart'ı göstergelerle güncelle
+        function updateChartWithIndicators() {
+            if (!priceChart) return;
+
+            // Supertrend verilerini chart'a ekle
+            priceChart.data.datasets[1].data = supertrendData.upper.map((val, i) => ({
+                x: priceChart.data.datasets[0].data[i]?.x,
+                y: val
+            }));
+
+            priceChart.data.datasets[2].data = supertrendData.lower.map((val, i) => ({
+                x: priceChart.data.datasets[0].data[i]?.x,
+                y: val
+            }));
+
+            // Ichimoku verilerini chart'a ekle
+            priceChart.data.datasets[3].data = ichimokuData.tenkan.map((val, i) => ({
+                x: priceChart.data.datasets[0].data[i]?.x,
+                y: val
+            }));
+
+            priceChart.data.datasets[4].data = ichimokuData.kijun.map((val, i) => ({
+                x: priceChart.data.datasets[0].data[i]?.x,
+                y: val
+            }));
+
+            // Süper sinyalleri chart'a ekle
+            priceChart.data.datasets[5].data = superSignalsData.buy.slice(-10); // Son 10 sinyal
+            priceChart.data.datasets[6].data = superSignalsData.sell.slice(-10); // Son 10 sinyal
+
+            priceChart.update('none');
+        }
+
+        // TRADING SIMULATOR FUNCTIONS
+        function executeMockTrade(algorithm, signal) {
+            if (!signal || signal.strength < 7) return;
+
+            const trade = {
+                id: Date.now() + Math.random(),
+                algorithm: algorithm,
+                type: signal.type,
+                entryPrice: currentMarketPrice,
+                entryTime: Date.now(),
+                quantity: 100, // Mock quantity
+                stopLoss: signal.type === 'BUY' ?
+                    currentMarketPrice * 0.97 : currentMarketPrice * 1.03,
+                takeProfit: signal.type === 'BUY' ?
+                    currentMarketPrice * 1.06 : currentMarketPrice * 0.94,
+                status: 'active',
+                pnl: 0
+            };
+
+            tradingSimulator.activeTrades.push(trade);
+            tradingSimulator.algorithms[algorithm].totalTrades++;
+
+            console.log(`📈 Mock trade executed: ${algorithm} ${signal.type} at $${currentMarketPrice.toFixed(2)}`);
+        }
+
+        function updateMockTrades() {
+            if (!currentMarketPrice) return;
+
+            tradingSimulator.activeTrades.forEach((trade, index) => {
+                if (trade.status === 'active') {
+                    // Calculate current P&L
+                    if (trade.type === 'BUY') {
+                        trade.pnl = (currentMarketPrice - trade.entryPrice) * trade.quantity;
+
+                        // Check stop loss
+                        if (currentMarketPrice <= trade.stopLoss) {
+                            trade.status = 'stopped';
+                            trade.exitPrice = trade.stopLoss;
+                            trade.exitTime = Date.now();
+                            tradingSimulator.algorithms[trade.algorithm].losingTrades++;
+                            tradingSimulator.algorithms[trade.algorithm].netPnL += trade.pnl;
+                        }
+                        // Check take profit
+                        else if (currentMarketPrice >= trade.takeProfit) {
+                            trade.status = 'profited';
+                            trade.exitPrice = trade.takeProfit;
+                            trade.exitTime = Date.now();
+                            tradingSimulator.algorithms[trade.algorithm].winningTrades++;
+                            tradingSimulator.algorithms[trade.algorithm].netPnL += trade.pnl;
+                        }
+                    } else { // SELL
+                        trade.pnl = (trade.entryPrice - currentMarketPrice) * trade.quantity;
+
+                        // Check stop loss
+                        if (currentMarketPrice >= trade.stopLoss) {
+                            trade.status = 'stopped';
+                            trade.exitPrice = trade.stopLoss;
+                            trade.exitTime = Date.now();
+                            tradingSimulator.algorithms[trade.algorithm].losingTrades++;
+                            tradingSimulator.algorithms[trade.algorithm].netPnL += trade.pnl;
+                        }
+                        // Check take profit
+                        else if (currentMarketPrice <= trade.takeProfit) {
+                            trade.status = 'profited';
+                            trade.exitPrice = trade.takeProfit;
+                            trade.exitTime = Date.now();
+                            tradingSimulator.algorithms[trade.algorithm].winningTrades++;
+                            tradingSimulator.algorithms[trade.algorithm].netPnL += trade.pnl;
+                        }
+                    }
+                }
+            });
+
+            // Remove closed trades
+            tradingSimulator.activeTrades = tradingSimulator.activeTrades.filter(trade => trade.status === 'active');
+
+            // Update closed trades
+            tradingSimulator.closedTrades = tradingSimulator.closedTrades.concat(
+                tradingSimulator.activeTrades.filter(trade => trade.status !== 'active')
+            );
+
+            updateTradingSimulatorUI();
+        }
+
+        function updateTradingSimulatorUI() {
+            // Update total P&L
+            const totalPnL = Object.values(tradingSimulator.algorithms).reduce((sum, algo) => sum + algo.netPnL, 0);
+            const totalPnLElement = document.getElementById('totalPnL');
+            totalPnLElement.textContent = `$${totalPnL.toFixed(2)}`;
+            totalPnLElement.className = `stat-value ${totalPnL >= 0 ? 'positive' : 'negative'}`;
+
+            // Update active trades count
+            document.getElementById('activeTrades').textContent = tradingSimulator.activeTrades.length;
+
+            // Update win rate
+            const totalTrades = Object.values(tradingSimulator.algorithms).reduce((sum, algo) => sum + algo.totalTrades, 0);
+            const winningTrades = Object.values(tradingSimulator.algorithms).reduce((sum, algo) => sum + algo.winningTrades, 0);
+            const winRate = totalTrades > 0 ? (winningTrades / totalTrades * 100) : 0;
+            document.getElementById('winRate').textContent = `${winRate.toFixed(1)}%`;
+
+            // Update max drawdown
+            const currentBalance = tradingSimulator.initialBalance + totalPnL;
+            const drawdown = ((tradingSimulator.initialBalance - currentBalance) / tradingSimulator.initialBalance) * 100;
+            tradingSimulator.maxDrawdown = Math.max(tradingSimulator.maxDrawdown, drawdown);
+            const maxDrawdownElement = document.getElementById('maxDrawdown');
+            maxDrawdownElement.textContent = `$${tradingSimulator.maxDrawdown.toFixed(2)}`;
+            maxDrawdownElement.className = `stat-value negative`;
+
+            // Update active positions table
+            updateActivePositionsTable();
+
+            // Update algorithm performance table
+            Object.keys(tradingSimulator.algorithms).forEach(algo => {
+                const algorithm = tradingSimulator.algorithms[algo];
+                const totalTrades = algorithm.totalTrades;
+                const winRate = totalTrades > 0 ? (algorithm.winningTrades / totalTrades * 100) : 0;
+                const lossRate = totalTrades > 0 ? (algorithm.losingTrades / totalTrades * 100) : 0;
+                const profitFactor = algorithm.losingTrades > 0 ?
+                    (algorithm.winningTrades * 1.0) / algorithm.losingTrades : algorithm.winningTrades > 0 ? 999 : 0;
+
+                // Update table cells
+                document.getElementById(`${algo}WinRate`).textContent = `${winRate.toFixed(1)}%`;
+                document.getElementById(`${algo}LossRate`).textContent = `${lossRate.toFixed(1)}%`;
+                document.getElementById(`${algo}ProfitFactor`).textContent = profitFactor > 100 ? '∞' : profitFactor.toFixed(2);
+                document.getElementById(`${algo}TotalTrades`).textContent = totalTrades;
+                document.getElementById(`${algo}NetPnL`).textContent = `$${algorithm.netPnL.toFixed(2)}`;
+
+                // Update styling
+                const profitFactorElement = document.getElementById(`${algo}ProfitFactor`);
+                const netPnLElement = document.getElementById(`${algo}NetPnL`);
+
+                if (profitFactor >= 1.5) {
+                    profitFactorElement.className = 'profit-factor positive';
+                } else if (profitFactor < 1) {
+                    profitFactorElement.className = 'profit-factor negative';
+                } else {
+                    profitFactorElement.className = 'profit-factor';
+                }
+
+                if (algorithm.netPnL >= 0) {
+                    netPnLElement.className = 'positive';
+                } else {
+                    netPnLElement.className = 'negative';
+                }
+            });
+
+            // Sort algorithms by performance
+            sortAlgorithmsByPerformance();
+
+            // Update performance chart
+            updatePerformanceChart();
+        }
+
+        function updateActivePositionsTable() {
+            const tableBody = document.getElementById('activePositionsTable');
+
+            if (tradingSimulator.activeTrades.length === 0) {
+                tableBody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: rgba(255,255,255,0.5);">Açık pozisyon yok</td></tr>';
+                return;
+            }
+
+            const rows = tradingSimulator.activeTrades.map(trade => {
+                const algorithmName = getAlgorithmDisplayName(trade.algorithm);
+                const pnlClass = trade.pnl >= 0 ? 'positive' : 'negative';
+                const pnlText = trade.pnl >= 0 ? `+$${trade.pnl.toFixed(2)}` : `$${trade.pnl.toFixed(2)}`;
+
+                return `
+                    <tr>
+                        <td>${algorithmName}</td>
+                        <td>${trade.type === 'BUY' ? 'LONG' : 'SHORT'}</td>
+                        <td>$${trade.entryPrice.toFixed(2)}</td>
+                        <td>$${trade.takeProfit.toFixed(2)}</td>
+                        <td>$${trade.stopLoss.toFixed(2)}</td>
+                        <td class="${pnlClass}">${pnlText}</td>
+                    </tr>
+                `;
+            }).join('');
+
+            tableBody.innerHTML = rows;
+        }
+
+        function getAlgorithmDisplayName(algo) {
+            const mapping = {
+                'macdRsi': '⚡ MACD + RSI',
+                'meanRev': '📈 Mean Reversion',
+                'momentum': '🔄 Momentum Reversal',
+                'super': '🎯 Süper Gösterge'
+            };
+            return mapping[algo] || algo;
+        }
+
+        // PERFORMANCE CHART
+        let performanceChart;
+
+        function initPerformanceChart() {
+            if (!document.getElementById('performanceChart')) {
+                console.log('Performance chart element not found, skipping initialization');
+                return;
+            }
+
+            const ctx = document.getElementById('performanceChart').getContext('2d');
+
+            // Destroy existing chart if it exists
+            if (performanceChart) {
+                performanceChart.destroy();
+            }
+
+            performanceChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: ['⚡ MACD + RSI', '📈 Mean Reversion', '🔄 Momentum Reversal', '🎯 Süper Gösterge'],
+                    datasets: [{
+                        label: 'Net Kar/Zarar ($)',
+                        data: [0, 0, 0, 0],
+                        backgroundColor: [
+                            'rgba(153, 69, 255, 0.8)',
+                            'rgba(255, 215, 0, 0.8)',
+                            'rgba(255, 107, 53, 0.8)',
+                            'rgba(255, 215, 0, 0.8)'
+                        ],
+                        borderColor: [
+                            '#9945FF',
+                            '#FFD700',
+                            '#FF6B35',
+                            '#FFD700'
+                        ],
+                        borderWidth: 2,
+                        borderRadius: 8,
+                        borderSkipped: false,
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            grid: { color: 'rgba(255,255,255,0.1)' },
+                            ticks: {
+                                color: '#fff',
+                                callback: function(value) {
+                                    return '$' + value.toFixed(0);
+                                }
+                            }
+                        },
+                        x: {
+                            grid: { color: 'rgba(255,255,255,0.1)' },
+                            ticks: {
+                                color: '#fff',
+                                maxRotation: 45,
+                                minRotation: 45
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            display: false
+                        },
+                        tooltip: {
+                            backgroundColor: 'rgba(0,0,0,0.9)',
+                            titleColor: '#fff',
+                            bodyColor: '#fff',
+                            borderColor: '#14F195',
+                            borderWidth: 1,
+                            cornerRadius: 8,
+                            callbacks: {
+                                label: function(context) {
+                                    return `Net K/Z: $${context.parsed.y.toFixed(2)}`;
+                                }
+                            }
+                        }
+                    },
+                    animation: {
+                        duration: 500
+                    }
+                }
+            });
+        }
+
+        function updatePerformanceChart() {
+            if (!performanceChart) return;
+
+            const data = [
+                tradingSimulator.algorithms.macdRsi.netPnL,
+                tradingSimulator.algorithms.meanRev.netPnL,
+                tradingSimulator.algorithms.momentum.netPnL,
+                tradingSimulator.algorithms.super.netPnL
+            ];
+
+            performanceChart.data.datasets[0].data = data;
+
+            // Update colors based on performance
+            performanceChart.data.datasets[0].backgroundColor = data.map(value =>
+                value >= 0 ? 'rgba(20, 241, 149, 0.8)' : 'rgba(255, 68, 68, 0.8)'
+            );
+
+            performanceChart.update();
+        }
+
+        function sortAlgorithmsByPerformance() {
+            const tableBody = document.getElementById('performanceTableBody');
+            const rows = Array.from(tableBody.children);
+
+            rows.sort((a, b) => {
+                const algoA = a.cells[0].textContent.trim();
+                const algoB = b.cells[0].textContent.trim();
+
+                const pnlA = tradingSimulator.algorithms[getAlgoKey(algoA)].netPnL;
+                const pnlB = tradingSimulator.algorithms[getAlgoKey(algoB)].netPnL;
+
+                return pnlB - pnlA; // Sort by P&L descending
+            });
+
+            // Reorder table rows
+            rows.forEach(row => tableBody.appendChild(row));
+        }
+
+        function getAlgoKey(displayName) {
+            const mapping = {
+                '⚡ MACD + RSI': 'macdRsi',
+                '📈 Mean Reversion': 'meanRev',
+                '🔄 Momentum Reversal': 'momentum',
+                '🎯 Süper Gösterge': 'super'
+            };
+            return mapping[displayName] || displayName;
+        }
+
+        // BTC market data event listener
+        socket.on('btc_market_data', (data) => {
+            console.log('BTC Market Data Received:', data);
+            currentBTCPrice = data.price || data.c;
+            console.log('Setting BTC Price to:', currentBTCPrice);
+
+            const btcPriceElement = document.getElementById('btcPrice');
+            if (btcPriceElement) {
+                btcPriceElement.textContent = `$${currentBTCPrice.toFixed(2)}`;
+                console.log('BTC Price element updated');
+            }
+
+            // Update BTC change
+            const changePercent = data.priceChangePercent || data.P || 0;
+            const changeElement = document.getElementById('btcChange');
+            if (changeElement) {
+                changeElement.textContent = `${changePercent >= 0 ? '+' : ''}${changePercent.toFixed(2)}%`;
+                changeElement.style.color = changePercent >= 0 ? '#14F195' : '#ff4444';
+            }
+
+            // Update BTC volume
+            const volume = data.volume24h || data.v || 0;
+            const volumeElement = document.getElementById('btcVolume');
+            if (volumeElement) {
+                volumeElement.textContent = formatNumber(volume);
+            }
+
+            // Initialize BTC mini chart if not already done
+            if (!btcMiniChart) {
+                initBTCMiniChart();
+            }
+        });
+
+        // BTC candlestick event listener
+        socket.on('btc_candlestick_update', ({ interval, data, history }) => {
+            if (interval === '1m' && btcMiniChart) {
+                // Update BTC mini chart with latest data
+                const chartData = history.map(candle => ({
+                    x: candle.time,
+                    o: candle.open,
+                    h: candle.high,
+                    l: candle.low,
+                    c: candle.close
+                }));
+
+                btcMiniChart.data.datasets[0].data = chartData.slice(-20); // Last 20 candles
+                btcMiniChart.update('none');
+            }
+        });
+
+        // Initialize BTC Mini Chart
+        function initBTCMiniChart() {
+            const ctx = document.getElementById('btcMiniChart').getContext('2d');
+            btcMiniChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    datasets: [{
+                        label: 'BTC/USDT',
+                        data: [],
+                        borderColor: '#F7931A',
+                        backgroundColor: 'rgba(247, 147, 26, 0.1)',
+                        borderWidth: 2,
+                        pointRadius: 0,
+                        fill: true,
+                        tension: 0.1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: {
+                            type: 'time',
+                            time: {
+                                unit: 'minute',
+                                displayFormats: { minute: 'HH:mm' }
+                            },
+                            grid: { color: 'rgba(255,255,255,0.1)' },
+                            ticks: {
+                                color: '#fff',
+                                maxTicksLimit: 5,
+                                font: { size: 10 }
+                            }
+                        },
+                        y: {
+                            grid: { color: 'rgba(255,255,255,0.1)' },
+                            ticks: {
+                                color: '#fff',
+                                font: { size: 10 },
+                                callback: function(value) {
+                                    return '$' + value.toFixed(0);
+                                }
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: { display: false }
+                    },
+                    animation: { duration: 0 }
+                }
+            });
+        }
+
+        // Yeni mum geldiğinde süper göstergeyi güncelle
+        socket.on('candlestick_update', ({ interval, data }) => {
+            if (interval === '1m') {
+                // Süper gösterge verisini güncelle
+                superIndicatorData.push(data);
+                if (superIndicatorData.length > 30) {
+                    superIndicatorData.shift(); // Son 30 dakikayı tut
+                }
+
+                // Süper göstergeyi analiz et
+                updateSuperIndicator();
+
+                // Göstergeleri hesapla
+                calculateIndicators(superIndicatorData);
+
+                // Mock trades güncelle
+                updateMockTrades();
+
+                // Chart güncellemesi
+                if (priceChart) {
+                    const newCandle = {
+                        x: data.time,
+                        o: data.open,
+                        h: data.high,
+                        l: data.low,
+                        c: data.close
+                    };
+
+                    priceChart.data.datasets[0].data.push(newCandle);
+
+                    // Keep only last 100 candles
+                    if (priceChart.data.datasets[0].data.length > 100) {
+                        priceChart.data.datasets[0].data.shift();
+                    }
+
+                    // Fast update without animation
+                    priceChart.update('none');
+                }
+            }
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,1 @@
+{"root":["./src/server.ts","./src/config/constants.ts","./src/indicators/technicalindicators.ts","./src/services/binancewebsocket.ts","./src/services/claudenewsanalyzer.ts","./src/services/newssignalservice.ts","./src/services/signalgenerator.ts","./src/types/trading.ts"],"errors":true,"version":"5.9.2"}
